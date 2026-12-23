@@ -107,15 +107,20 @@ class LocalWorkoutRepository extends WorkoutRepository {
           // Stable workout title identifies the template independent of relative day.
           final id =
               '$dateKey:${sample.title.toLowerCase().replaceAll(' ', '-')}';
-          nextPlans.putIfAbsent(
-              id,
-              () => WorkoutPlan(
-                    id: id,
-                    title: sample.title,
-                    description: sample.description,
-                    scheduledAt: date,
-                    exercises: sample.exercises,
-                  ));
+          final started = _journal.active?.workoutId == id ||
+              _journal.repeat?.workoutId == id ||
+              _attempts.values.any((attempt) => attempt.workoutId == id);
+          final today = DateTime(now.year, now.month, now.day);
+          if (!nextPlans.containsKey(id) ||
+              (!started && !date.isBefore(today))) {
+            nextPlans[id] = WorkoutPlan(
+              id: id,
+              title: sample.title,
+              description: sample.description,
+              scheduledAt: date,
+              exercises: sample.exercises,
+            );
+          }
         }
         await _write(nextPlans);
         _plans
@@ -169,7 +174,8 @@ class LocalWorkoutRepository extends WorkoutRepository {
             result.repetitions > 65535 ||
             !plan.exercises.any((e) =>
                 e.id == result.exerciseId &&
-                (!result.completed || result.repetitions >= e.targetReps))) {
+                (!result.completed ||
+                    result.repetitions >= e.targetReps * e.sets))) {
           throw StateError(
               'The exercise result is not valid for the stored plan.');
         }
@@ -215,6 +221,7 @@ class LocalWorkoutRepository extends WorkoutRepository {
                           'name': e.name,
                           'kind': e.kind,
                           'targetReps': e.targetReps,
+                          'sets': e.sets,
                           'coachTip': e.coachTip,
                         })
                     .toList(),
@@ -231,7 +238,8 @@ class LocalWorkoutRepository extends WorkoutRepository {
     final exercises = (value['exercises'] as List<dynamic>).map((raw) {
       final e = raw as Map<String, dynamic>;
       final target = e['targetReps'] as int;
-      if (target <= 0) {
+      final sets = e['sets'] as int? ?? 1;
+      if (target <= 0 || sets < 1 || target * sets > 65535) {
         throw const FormatException('Exercise targets must be positive.');
       }
       return ExercisePlan(
@@ -239,6 +247,7 @@ class LocalWorkoutRepository extends WorkoutRepository {
           name: e['name'] as String,
           kind: e['kind'] as String,
           targetReps: target,
+          sets: sets,
           coachTip: e['coachTip'] as String);
     }).toList();
     if (exercises.isEmpty) {

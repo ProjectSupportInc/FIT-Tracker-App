@@ -31,6 +31,7 @@ class WorkoutAudio extends ChangeNotifier {
   bool _needsSnapshot = false;
   String? _session, _lastCue;
   TrackerState? _state;
+  int _set = 0;
   int _reps = 0, _calibration = 0;
   bool _nearTargetAnnounced = false, _targetAnnounced = false;
 
@@ -101,6 +102,11 @@ class WorkoutAudio extends ChangeNotifier {
       unawaited(_invoke('stop'));
       return;
     }
+    if (_set != workouts.currentSet) {
+      _set = workouts.currentSet;
+      _nearTargetAnnounced = false;
+      _targetAnnounced = false;
+    }
     final status = workouts.trackerStatus;
     final key =
         '${workouts.isDisconnected}:${workouts.sessionInvalid}:${status?.state}:${status?.calibrationReps}:${workouts.liveReps}';
@@ -145,17 +151,17 @@ class WorkoutAudio extends ChangeNotifier {
                         : _reps)));
     final target = workouts.activeExercise!.targetReps;
     if (status.state == TrackerState.running) {
-      if (counted && workouts.liveReps >= target && !_targetAnnounced) {
+      if (counted && workouts.setReps >= target && !_targetAnnounced) {
         text = 'Good job.';
       } else if (counted &&
           target > 2 &&
-          workouts.liveReps == target - 2 &&
+          workouts.setReps == target - 2 &&
           !_nearTargetAnnounced) {
         text = 'Two more left.';
       }
       // Do not replay milestones after reconnect, resume, or extra repetitions.
-      if (workouts.liveReps >= target - 2) _nearTargetAnnounced = true;
-      if (workouts.liveReps >= target) _targetAnnounced = true;
+      if (workouts.setReps >= target - 2) _nearTargetAnnounced = true;
+      if (workouts.setReps >= target) _targetAnnounced = true;
     }
     if (counted) tone = 'rep';
     _wasDisconnected = false;

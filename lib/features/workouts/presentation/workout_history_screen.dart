@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'rep_match_chart.dart';
 
 import '../../../app/app_services.dart';
 import '../../../core/utils/date_labels.dart';
@@ -97,6 +98,11 @@ class WorkoutHistoryScreen extends StatelessWidget {
                             style: Theme.of(context).textTheme.titleMedium),
                       Text('${result.repetitions} reps',
                           style: Theme.of(context).textTheme.headlineSmall),
+                      if (result.setReps.length > 1)
+                        Text('Sets: ${result.setReps.join(' · ')}'),
+                      if (result.matches.isNotEmpty)
+                        RepMatchChart(
+                            matches: result.matches, count: result.repetitions),
                       const SizedBox(height: 8),
                       Text(
                           '${shortDate(result.completedAt)} · ${friendlyTime(result.completedAt)}'),

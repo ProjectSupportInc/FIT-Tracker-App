@@ -18,6 +18,8 @@ class WorkoutStageView extends StatefulWidget {
     this.animate = true,
     this.exerciseKind = "curl",
     this.interrupted = false,
+    this.currentSet = 1,
+    this.resting = false,
   });
 
   final TrackerStatus? status;
@@ -28,6 +30,8 @@ class WorkoutStageView extends StatefulWidget {
   final bool animate;
   final String exerciseKind;
   final bool interrupted;
+  final int currentSet;
+  final bool resting;
 
   @override
   State<WorkoutStageView> createState() => _WorkoutStageViewState();
@@ -97,9 +101,7 @@ class _WorkoutStageViewState extends State<WorkoutStageView>
 
   void _syncMotion() {
     final phase = _phase;
-    final preparing = phase == _Phase.pickup ||
-        phase == _Phase.hold ||
-        phase == _Phase.calibration;
+    final preparing = phase == _Phase.pickup || phase == _Phase.hold;
     if (preparing &&
         widget.animate &&
         !_reduceMotion &&
@@ -130,18 +132,19 @@ class _WorkoutStageViewState extends State<WorkoutStageView>
     final phase = _phase;
     final learned = (widget.status?.calibrationReps ?? 0).clamp(0, 3);
     final targetReached = widget.repetitions >= widget.target;
-    final justLearned = phase == _Phase.counting && widget.repetitions == 3;
+    final justLearned = phase == _Phase.counting &&
+        widget.currentSet == 1 &&
+        widget.repetitions == 3;
     final title = switch (phase) {
       _Phase.pickup => 'Take your starting position',
       _Phase.hold => 'Hold this position',
-      _Phase.calibration =>
-        learned == 0 ? 'Begin three controlled reps' : 'Rep $learned recorded',
+      _Phase.calibration => 'Find your rhythm',
       _Phase.counting => targetReached
           ? 'Target reached'
           : justLearned
               ? 'Ready. Keep going.'
               : 'Keep it going',
-      _Phase.paused => 'Workout paused',
+      _Phase.paused => widget.resting ? 'Rest between sets' : 'Workout paused',
       _Phase.disconnected => 'Connection lost',
       _Phase.error =>
         widget.interrupted ? 'Session interrupted' : 'Check your tracker',
@@ -157,19 +160,16 @@ class _WorkoutStageViewState extends State<WorkoutStageView>
       _Phase.hold => widget.exerciseKind.contains('push')
           ? 'Keep your body still until the start cue.'
           : 'Keep the weight steady until the start cue.',
-      _Phase.calibration => learned == 3
-          ? 'Calibration complete. Your first three reps count.'
-          : learned == 0
-              ? 'Return to the start and pause briefly after each rep.'
-              : learned == 1
-                  ? 'Repeat the same movement.'
-                  : 'Repeat once more.',
+      _Phase.calibration =>
+        'Your first three reps teach the tracker your movement.',
       _Phase.counting => targetReached
           ? 'Finish when you’re ready, or keep going.'
           : justLearned
               ? 'Your first three reps count. Keep going.'
               : '${widget.target - widget.repetitions} more to your goal.',
-      _Phase.paused => 'Take a breath. Resume when you’re ready.',
+      _Phase.paused => widget.resting
+          ? 'Start set ${widget.currentSet} when you’re ready.'
+          : 'Take a breath. Resume when you’re ready.',
       _Phase.disconnected => 'Showing your last confirmed count.',
       _Phase.error => widget.interrupted
           ? 'Your last confirmed reps are available to keep.'
@@ -179,14 +179,12 @@ class _WorkoutStageViewState extends State<WorkoutStageView>
           : 'Your tracker has stopped counting.',
       _Phase.waiting => 'Your workout will appear here when it’s ready.',
     };
-    final preparing = phase == _Phase.pickup ||
-        phase == _Phase.hold ||
-        phase == _Phase.calibration;
+    final preparing = phase == _Phase.pickup || phase == _Phase.hold;
     final duration =
         _reduceMotion ? Duration.zero : const Duration(milliseconds: 300);
     final announcement = preparing
-        ? '$title. $instruction${phase == _Phase.calibration ? ' $learned of 3 calibration reps recorded.' : ''}'
-        : '$title. ${widget.repetitions} repetitions, goal ${widget.target}. $instruction';
+        ? '$title. $instruction'
+        : '$title. ${phase == _Phase.calibration ? learned : widget.repetitions} repetitions, goal ${widget.target}. $instruction';
 
     return Semantics(
       container: true,
@@ -213,15 +211,11 @@ class _WorkoutStageViewState extends State<WorkoutStageView>
             ]),
           ),
           const SizedBox(height: 28),
-          if (preparing) _movementCue(phase) else _repCounter(phase, duration),
-          if (phase == _Phase.calibration) ...[
-            const SizedBox(height: 24),
-            _calibrationCheckpoints(learned, duration),
-            const SizedBox(height: 12),
-            Text('$learned of 3 reps recorded',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.titleMedium),
-          ],
+          if (preparing)
+            _movementCue(phase)
+          else
+            _repCounter(phase, duration,
+                phase == _Phase.calibration ? learned : widget.repetitions),
           const SizedBox(height: 12),
         ],
       )),
@@ -284,73 +278,15 @@ class _WorkoutStageViewState extends State<WorkoutStageView>
     )));
   }
 
-  Widget _calibrationCheckpoints(int completed, Duration duration) {
+  Widget _repCounter(_Phase phase, Duration duration, int count) {
     final colors = Theme.of(context).colorScheme;
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        for (var rep = 1; rep <= 3; rep++)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 9),
-            child: TweenAnimationBuilder<double>(
-              key: ValueKey('calibration-$rep-${rep <= completed}'),
-              tween: Tween(begin: rep <= completed ? 0.82 : 1, end: 1),
-              duration: duration,
-              curve: Curves.easeOutBack,
-              builder: (_, scale, child) =>
-                  Transform.scale(scale: scale, child: child),
-              child: SizedBox.square(
-                  dimension: 54,
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    alignment: Alignment.center,
-                    children: [
-                      Container(
-                          decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: rep <= completed
-                                  ? colors.primary
-                                  : colors.surfaceContainerHighest,
-                              border: Border.all(
-                                  color: rep == completed + 1
-                                      ? colors.primary
-                                      : colors.outlineVariant,
-                                  width: rep == completed + 1 ? 2 : 1))),
-                      Text('$rep',
-                          style: TextStyle(
-                              fontSize: 24,
-                              fontWeight: FontWeight.w800,
-                              color: rep <= completed
-                                  ? colors.onPrimary
-                                  : colors.onSurface)),
-                      if (rep <= completed)
-                        Positioned(
-                            right: -3,
-                            top: -3,
-                            child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                    color: colors.surface,
-                                    shape: BoxShape.circle),
-                                child: Icon(Icons.check_circle_rounded,
-                                    color: colors.primary, size: 20))),
-                    ],
-                  )),
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _repCounter(_Phase phase, Duration duration) {
-    final colors = Theme.of(context).colorScheme;
-    final active = phase == _Phase.counting;
-    final fraction = widget.target > 0
-        ? (widget.repetitions / widget.target).clamp(0.0, 1.0)
-        : 0.0;
-    final extra = widget.repetitions - widget.target;
+    final active = phase == _Phase.counting || phase == _Phase.calibration;
+    final fraction =
+        widget.target > 0 ? (count / widget.target).clamp(0.0, 1.0) : 0.0;
+    final extra = count - widget.target;
     return Column(children: [
       SizedBox.square(
-        dimension: 260,
+        dimension: 204,
         child: Stack(alignment: Alignment.center, children: [
           Positioned.fill(
               child: TweenAnimationBuilder<double>(
@@ -366,7 +302,7 @@ class _WorkoutStageViewState extends State<WorkoutStageView>
                 backgroundColor: colors.surfaceContainerHighest),
           )),
           Padding(
-            padding: const EdgeInsets.all(34),
+            padding: const EdgeInsets.all(24),
             child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Column(
@@ -393,8 +329,8 @@ class _WorkoutStageViewState extends State<WorkoutStageView>
                                       parent: animation,
                                       curve: Curves.easeOutBack)),
                               child: child)),
-                      child: Text('${widget.repetitions}',
-                          key: ValueKey('rep-${widget.repetitions}'),
+                      child: Text('$count',
+                          key: ValueKey('rep-$count'),
                           style: const TextStyle(
                               fontSize: 88,
                               height: 1.1,

@@ -66,7 +66,9 @@ class ExerciseCompleteScreen extends StatelessWidget {
                   Text('${result?.repetitions ?? 0}',
                       style: const TextStyle(
                           fontSize: 65, fontWeight: FontWeight.w900)),
-                  Text('reps completed · target ${exercise.targetReps}'),
+                  if ((result?.setReps.length ?? 0) > 1)
+                    Text('Sets: ${result!.setReps.join(' · ')}'),
+                  Text('reps completed · target ${exercise.prescription}'),
                 ])),
                 const SizedBox(height: 32),
                 if (next != null)

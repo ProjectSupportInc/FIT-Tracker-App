@@ -89,7 +89,7 @@ class ProgressScreen extends StatelessWidget {
                                       style: const TextStyle(
                                           fontWeight: FontWeight.w700))),
                               Text(
-                                  '${vm.resultFor(workout, ex)!.repetitions} / ${ex.targetReps} reps',
+                                  '${vm.resultFor(workout, ex)!.repetitions} / ${ex.sets * ex.targetReps} reps',
                                   style: const TextStyle(
                                       fontWeight: FontWeight.w800)),
                             ]),

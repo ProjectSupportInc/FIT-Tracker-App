@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -26,16 +27,47 @@ void main() {
     final result = ExerciseResult(
         workoutId: plan.id,
         exerciseId: exercise.id,
-        repetitions: 12,
+        repetitions: 32,
         deviceId: 'actual-peripheral-id',
         completedAt: day);
     await first.saveResult(result);
     final reloaded = repository();
     expect((await reloaded.fetchWorkouts()).length, plans.length);
     final saved = (await reloaded.fetchResults())[result.key]!;
-    expect(saved.repetitions, 12);
+    expect(saved.repetitions, 32);
     expect(saved.deviceId, 'actual-peripheral-id');
     expect(saved.completedAt, day);
+  });
+
+  test('Only an untouched schedule adopts a new set prescription', () async {
+    final day = DateTime(2026, 11, 10);
+    LocalWorkoutRepository reload() => LocalWorkoutRepository(
+        directory: () async => directory, now: () => day);
+    final plans = await reload().fetchWorkouts();
+    final upper = plans.firstWhere((p) => p.title == 'Upper Body Focus');
+    final file = File('${directory.path}/workouts-v1.json');
+    final data = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+    final legacy =
+        (data['plans'] as List).firstWhere((p) => p['id'] == upper.id);
+    legacy['exercises'][0].remove('sets');
+    legacy['exercises'][0]['targetReps'] = 5;
+    await file.writeAsString(jsonEncode(data));
+    Future<ExercisePlan> curl() async => (await reload().fetchWorkouts())
+        .firstWhere((p) => p.id == upper.id)
+        .exercises
+        .first;
+    expect((await curl()).prescription, '3 × 10 reps');
+    data['results'] = [
+      ExerciseResult(
+              workoutId: upper.id,
+              exerciseId: upper.exercises.first.id,
+              repetitions: 5,
+              deviceId: 'FT',
+              completedAt: day)
+          .toJson()
+    ];
+    await file.writeAsString(jsonEncode(data));
+    expect((await curl()).prescription, '5 reps');
   });
 
   test('New calendar days have different IDs and preserve earlier history',

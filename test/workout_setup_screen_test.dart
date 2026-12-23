@@ -116,7 +116,7 @@ void main() {
     expect(find.text('Hold this position'), findsOneWidget);
     flow.tracker.publish(TrackerState.calibrating, calReps: 1);
     await tester.pumpAndSettle();
-    expect(find.text('1 of 3 reps recorded'), findsOneWidget);
+    expect(find.byKey(const ValueKey('rep-1')), findsOneWidget);
     flow.tracker.completeCalibration();
     await tester.pumpAndSettle();
     expect(flow.vm.liveReps, 3);

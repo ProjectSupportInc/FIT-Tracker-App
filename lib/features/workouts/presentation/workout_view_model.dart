@@ -77,17 +77,21 @@ class WorkoutViewModel extends ChangeNotifier {
     return write;
   }
 
-  void _checkpoint({TrackerState? state}) {
+  void _checkpoint({TrackerState? state, List<int?>? scores}) {
     final record = _activeRecord;
     if (record == null) return;
     final nextState = state ?? record.state;
-    if (record.repetitions == _reps &&
+    if (scores == null &&
+        record.repetitions == _reps &&
         record.state == nextState &&
         record.finalResult == _pendingResult) {
       return;
     }
     _activeRecord = record.copyWith(
-        repetitions: _reps, state: nextState, finalResult: _pendingResult);
+        matches: scores,
+        repetitions: _reps,
+        state: nextState,
+        finalResult: _pendingResult);
     unawaited(_persistJournal().catchError((Object _) {}));
   }
 
@@ -197,6 +201,50 @@ class WorkoutViewModel extends ChangeNotifier {
       (trackerStatus!.state.isActive ||
           trackerStatus!.state == TrackerState.paused);
 
+  int get currentSet => 1 + (_activeRecord?.setEnds.length ?? 0);
+  int get setOffset => _activeRecord?.setEnds.lastOrNull ?? 0;
+  int get setReps => _reps - setOffset;
+  bool get isFinalSet => currentSet == (_activeExercise?.sets ?? 1);
+  bool get restingBetweenSets => currentSet > 1 && _paused && setReps == 0;
+  List<int?> get matches => _activeRecord?.matches ?? const [];
+
+  List<int> get _setTotals {
+    final ends = [...?_activeRecord?.setEnds, _reps];
+    return [
+      for (int i = 0; i < ends.length; i++) ends[i] - (i == 0 ? 0 : ends[i - 1])
+    ];
+  }
+
+  bool get canFinishSet =>
+      !isFinalSet &&
+      canTogglePause &&
+      !isPreparing &&
+      setReps >= _activeExercise!.targetReps;
+
+  Future<void> finishSet() async {
+    if (!canFinishSet) throw StateError('Complete the current set first.');
+    await _perform(() async {
+      if (!_paused) await _tracker.pauseCounting();
+      final status = trackerStatus;
+      if (!_sameSession(status) ||
+          status!.state != TrackerState.paused ||
+          status.repetitions < _reps) {
+        throw StateError('Reconnect to confirm the end of this set.');
+      }
+      _onStatus(status);
+      final record = _activeRecord!;
+      final next = record.copyWith(setEnds: [...record.setEnds, _reps]);
+      await _writeJournal(WorkoutJournal(active: next, repeat: _repeat));
+      // A late score may have queued another checkpoint while storage was busy.
+      if (identical(_activeRecord, record)) {
+        _activeRecord = next;
+      } else {
+        _activeRecord = _activeRecord!.copyWith(setEnds: next.setEnds);
+        await _persistJournal();
+      }
+    });
+  }
+
   /// A frozen result can be saved again without another BLE command.
   bool get canFinish =>
       !_busy &&
@@ -208,7 +256,8 @@ class WorkoutViewModel extends ChangeNotifier {
               (trackerStatus?.state == TrackerState.running ||
                   trackerStatus?.state == TrackerState.paused ||
                   trackerStatus?.state == TrackerState.finished) &&
-              policy.targetReached(_activeExercise!, _reps)));
+              isFinalSet &&
+              policy.targetReached(_activeExercise!, setReps)));
 
   bool canStartExercise(ExercisePlan exercise) =>
       !_busy &&
@@ -443,7 +492,8 @@ class WorkoutViewModel extends ChangeNotifier {
           _running = trackerStatus!.state.isActive ||
               trackerStatus!.state == TrackerState.paused;
           _paused = trackerStatus!.state == TrackerState.paused;
-          _checkpoint(state: trackerStatus!.state);
+          _checkpoint(
+              state: trackerStatus!.state, scores: _updatedMatches(restored));
         } finally {
           _recovering = false;
         }
@@ -457,6 +507,8 @@ class WorkoutViewModel extends ChangeNotifier {
             workoutId: record.workoutId,
             exerciseId: record.exerciseId,
             repetitions: _reps,
+            setReps: _setTotals,
+            matches: matches,
             deviceId: record.deviceId,
             completedAt: DateTime.now(),
             attemptId: record.attemptId,
@@ -513,6 +565,8 @@ class WorkoutViewModel extends ChangeNotifier {
           workoutId: workout.id,
           exerciseId: exercise.id,
           repetitions: _reps,
+          setReps: _setTotals,
+          matches: matches,
           deviceId: _sessionDevice!.id,
           completedAt: DateTime.now(),
           attemptId: _activeRecord!.attemptId,
@@ -590,6 +644,23 @@ class WorkoutViewModel extends ChangeNotifier {
     _notify();
   }
 
+  List<int?>? _updatedMatches(TrackerStatus status) {
+    final index =
+        status.repetitions > 0 ? status.repetitions : status.calibrationReps;
+    if (index < 2) return matches.isEmpty ? null : const [];
+    final score = status.matchPercent;
+    if (score == null ||
+        (matches.length >= index && matches[index - 1] == score)) {
+      return null;
+    }
+    final values = List<int?>.of(matches);
+    while (values.length < index) {
+      values.add(null);
+    }
+    values[index - 1] = score;
+    return values;
+  }
+
   /// Status drives preparation, pause, error and final-count UI.
   void _onStatus(TrackerStatus? status) {
     if (_disposed || _recovering) return;
@@ -619,7 +690,7 @@ class WorkoutViewModel extends ChangeNotifier {
       _reps = math.max(_reps, status.repetitions);
       _paused = status.state == TrackerState.paused;
       _running = status.state.isActive || _paused;
-      _checkpoint(state: status.state);
+      _checkpoint(state: status.state, scores: _updatedMatches(status));
       if (status.state == TrackerState.error) {
         _deviceError =
             'The tracker reported an error. Stop this session and check '

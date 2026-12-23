@@ -79,7 +79,7 @@ class WorkoutAudio(private val activity: Activity, private val channel: MethodCh
             }
             if (offline != null) {
                 engine.voice = offline
-                engine.setSpeechRate(0.95f)
+                engine.setSpeechRate(1.08f)
                 engine.setAudioAttributes(attributes)
                 ready = true
             }

@@ -14,7 +14,12 @@ void main() {
   late WorkoutViewModel vm;
   late WorkoutAudio audio;
   const exercise = ExercisePlan(
-      id: 'curl', name: 'Curl', kind: 'curl', targetReps: 10, coachTip: '');
+      id: 'curl',
+      name: 'Curl',
+      kind: 'curl',
+      targetReps: 10,
+      sets: 3,
+      coachTip: '');
   final plan = WorkoutPlan(
       id: 'today',
       title: 'Today',
@@ -99,6 +104,22 @@ void main() {
     expect(cues().where((c) => c['text'] == 'Two more left.'), hasLength(1));
     expect(cues().where((c) => c['text'] == 'Good job.'), hasLength(1));
     expect(cues().last['text'], isNull);
+  });
+
+  test('Each set has its own spoken milestones', () async {
+    tracker.completeCalibration();
+    for (final offset in [0, 10, 20]) {
+      tracker.emitReps(offset + 8);
+      expect(cues().last['text'], 'Two more left.');
+      tracker.emitReps(offset + 10);
+      expect(cues().last['text'], 'Good job.');
+      if (!vm.isFinalSet) {
+        await vm.finishSet();
+        await vm.togglePause();
+      }
+    }
+    expect(
+        cues().where((c) => c['text'] == 'Waiting for start.'), hasLength(1));
   });
 
   test('Mute suppresses all cues; old spoken-count preference is ignored',

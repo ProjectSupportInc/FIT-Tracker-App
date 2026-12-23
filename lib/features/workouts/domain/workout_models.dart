@@ -20,6 +20,7 @@ class ExercisePlan {
     required this.name,
     required this.kind,
     required this.targetReps,
+    this.sets = 1,
     required this.coachTip,
   });
 
@@ -32,8 +33,11 @@ class ExercisePlan {
   /// Movement identifier sent to the tracker and included in calibration keys.
   final String kind;
 
-  /// Minimum repetitions required to finish this exercise.
+  /// Minimum repetitions required in each set.
   final int targetReps;
+  final int sets;
+  String get prescription =>
+      sets == 1 ? '$targetReps reps' : '$sets × $targetReps reps';
 
   /// Instructional text displayed during exercise setup.
   final String coachTip;
@@ -78,6 +82,8 @@ class ExerciseResult {
     this.attemptId,
     this.runId,
     this.completed = true,
+    this.setReps = const [],
+    this.matches = const [],
   });
 
   /// ID of the workout to which this saved result belongs.
@@ -98,6 +104,8 @@ class ExerciseResult {
   final String? attemptId;
   final String? runId;
   final bool completed;
+  final List<int> setReps;
+  final List<int?> matches;
   String get recordId =>
       attemptId ?? "$key:${completedAt.microsecondsSinceEpoch}";
 
@@ -110,6 +118,8 @@ class ExerciseResult {
         "attemptId": recordId,
         "runId": runId,
         "completed": completed,
+        "setReps": setReps,
+        "matches": matches,
       };
 
   factory ExerciseResult.fromJson(Map<String, dynamic> value) => ExerciseResult(
@@ -121,6 +131,8 @@ class ExerciseResult {
       attemptId: value["attemptId"] as String? ??
           "legacy:${value["workoutId"]}:${value["exerciseId"]}",
       runId: value["runId"] as String?,
+      setReps: (value['setReps'] as List?)?.cast<int>() ?? const [],
+      matches: (value['matches'] as List?)?.cast<int?>() ?? const [],
       completed: value["completed"] as bool? ?? true);
 
   /// Workout:exercise identifier used to index saved results.

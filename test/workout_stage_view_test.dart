@@ -69,17 +69,17 @@ void main() {
       (tester) async {
     await showStage(tester, TrackerState.calibrating);
     await tester.pump(const Duration(seconds: 10));
-    expect(find.text('0 of 3 reps recorded'), findsOneWidget);
+    expect(find.byKey(const ValueKey('rep-0')), findsOneWidget);
     expect(find.byIcon(Icons.check_circle_rounded), findsNothing);
 
     for (final learned in [1, 2, 0, 1, 2, 3]) {
       await showStage(tester, TrackerState.calibrating, learned: learned);
       await tester.pump(const Duration(milliseconds: 400));
-      expect(find.text('$learned of 3 reps recorded'), findsOneWidget);
-      expect(find.byIcon(Icons.check_circle_rounded), findsNWidgets(learned));
+      expect(find.byKey(ValueKey('rep-$learned')), findsOneWidget);
+      expect(find.text('of 10 reps'), findsOneWidget);
     }
     await tester.pump(const Duration(seconds: 10));
-    expect(find.text('Rep 3 recorded'), findsOneWidget);
+    expect(find.text('Find your rhythm'), findsOneWidget);
     expect(find.text('Ready. Keep going.'), findsNothing);
 
     await showStage(tester, TrackerState.running, reps: 3, learned: 3);
@@ -147,10 +147,6 @@ void main() {
     await showStage(tester, TrackerState.calibrating, reduceMotion: true);
     await tester.pumpAndSettle();
     expect(tester.binding.hasScheduledFrame, isFalse);
-    final stopped = cuePosition(tester);
-    await tester.pump(const Duration(seconds: 1));
-    expect(cuePosition(tester), stopped);
-
     await showStage(tester, TrackerState.calibrating);
     await tester.pump(const Duration(milliseconds: 600));
     await showStage(tester, TrackerState.paused, reps: 5);

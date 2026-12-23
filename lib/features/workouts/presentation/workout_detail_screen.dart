@@ -184,8 +184,8 @@ class WorkoutDetailScreen extends StatelessWidget {
                 const SizedBox(height: 5),
                 Text(
                     finished
-                        ? '${result?.repetitions} completed · target ${exercise.targetReps}'
-                        : 'Target ${exercise.targetReps} reps',
+                        ? '${result?.repetitions} completed · target ${exercise.prescription}'
+                        : exercise.prescription,
                     style: TextStyle(
                         fontSize: 12,
                         color: Theme.of(context).colorScheme.onSurfaceVariant)),

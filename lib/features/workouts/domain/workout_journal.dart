@@ -12,6 +12,8 @@ class ActiveExercise {
       required this.bootId,
       required this.sessionId,
       this.repetitions = 0,
+      this.setEnds = const [],
+      this.matches = const [],
       this.state = TrackerState.waitPickup,
       this.runId,
       this.finalResult});
@@ -19,11 +21,15 @@ class ActiveExercise {
   final String workoutId, exerciseId, attemptId, deviceId, deviceName;
   final int bootId, sessionId, repetitions;
   final TrackerState state;
+  final List<int> setEnds; // Cumulative count when each previous set ended.
+  final List<int?> matches;
   final String? runId;
   final ExerciseResult? finalResult;
 
   ActiveExercise copyWith(
           {int? repetitions,
+          List<int>? setEnds,
+          List<int?>? matches,
           TrackerState? state,
           ExerciseResult? finalResult}) =>
       ActiveExercise(
@@ -34,6 +40,8 @@ class ActiveExercise {
           deviceName: deviceName,
           bootId: bootId,
           sessionId: sessionId,
+          matches: matches ?? this.matches,
+          setEnds: setEnds ?? this.setEnds,
           repetitions: repetitions ?? this.repetitions,
           state: state ?? this.state,
           runId: runId,
@@ -47,6 +55,8 @@ class ActiveExercise {
         'deviceName': deviceName,
         'bootId': bootId,
         'sessionId': sessionId,
+        'matches': matches,
+        'setEnds': setEnds,
         'repetitions': repetitions,
         'state': state.name,
         'runId': runId,
@@ -73,6 +83,8 @@ class ActiveExercise {
         deviceName: value['deviceName'] as String,
         bootId: boot,
         sessionId: session,
+        matches: (value['matches'] as List?)?.cast<int?>() ?? const [],
+        setEnds: (value['setEnds'] as List?)?.cast<int>() ?? const [],
         repetitions: reps,
         state: TrackerState.values.byName(value['state'] as String),
         runId: value['runId'] as String?,

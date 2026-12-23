@@ -31,7 +31,8 @@ class DemoWorkoutRepository extends WorkoutRepository {
         id: 'curl',
         name: 'Dumbbell Curl',
         kind: 'dumbbell curl',
-        targetReps: 5,
+        targetReps: 10,
+        sets: 3,
         coachTip: 'Keep your elbows close to your body.');
     // Sample push-up prescription used in the demo plan.
     const pushUps = ExercisePlan(

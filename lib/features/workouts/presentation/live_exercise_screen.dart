@@ -12,6 +12,7 @@ import '../../tracker/domain/tracker_status.dart';
 import 'exercise_complete_screen.dart';
 import 'workout_stage_view.dart';
 import 'workout_audio.dart';
+import 'rep_match_chart.dart';
 
 /// Replaces ExerciseSetupScreen after START; guides calibration and counting; opens ExerciseCompleteScreen after saving.
 class LiveExerciseScreen extends StatefulWidget {
@@ -167,7 +168,10 @@ class _LiveExerciseScreenState extends State<LiveExerciseScreen> {
       _error = null;
     });
     try {
-      // Whether finishExercise() successfully created a completion record.
+      if (!vm.isFinalSet) {
+        await vm.finishSet();
+        return;
+      }
       final saved = await vm.finishExercise();
       // The user may have left while awaiting storage; do not use a stale context.
       if (!mounted) return;
@@ -239,42 +243,36 @@ class _LiveExerciseScreenState extends State<LiveExerciseScreen> {
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
+                              if (widget.exercise.sets > 1)
+                                Text(
+                                    'Set ${vm.currentSet} of ${widget.exercise.sets}',
+                                    textAlign: TextAlign.center,
+                                    style: theme.textTheme.titleLarge),
                               WorkoutStageView(
+                                currentSet: vm.currentSet,
+                                resting: vm.restingBetweenSets,
                                 status: vm.trackerStatus,
                                 exerciseKind: widget.exercise.kind,
                                 interrupted: vm.sessionInvalid,
-                                repetitions: vm.liveReps,
+                                repetitions: vm.setReps,
                                 target: widget.exercise.targetReps,
                                 disconnected: disconnected,
                                 readyToSave: vm.hasPendingResult,
                                 animate: !busy,
                               ),
+                              if (vm.liveReps > 0 ||
+                                  (vm.trackerStatus?.calibrationReps ?? 0) > 0)
+                                RepMatchChart(
+                                    matches: vm.matches,
+                                    count: vm.liveReps > 0
+                                        ? vm.liveReps
+                                        : vm.trackerStatus!.calibrationReps),
                               Padding(
                                 padding: const EdgeInsets.only(top: 24),
                                 child: Column(
                                   crossAxisAlignment:
                                       CrossAxisAlignment.stretch,
                                   children: [
-                                    if (vm.connectedDevice != null) ...[
-                                      Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        children: [
-                                          Icon(Icons.bluetooth_connected,
-                                              size: 18,
-                                              color: theme.colorScheme.primary),
-                                          const SizedBox(width: 6),
-                                          Flexible(
-                                              child: Text(
-                                                  vm.connectedDevice!
-                                                      .displayName,
-                                                  style:
-                                                      theme.textTheme.bodySmall,
-                                                  textAlign: TextAlign.center)),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 16),
-                                    ],
                                     if (error != null) ...[
                                       Semantics(
                                           liveRegion: true,
@@ -288,6 +286,22 @@ class _LiveExerciseScreenState extends State<LiveExerciseScreen> {
                                     if (vm.isTrackerBusy) ...[
                                       const LinearProgressIndicator(),
                                       const SizedBox(height: 16),
+                                    ],
+                                    if (showFinish &&
+                                        !vm.restingBetweenSets) ...[
+                                      AccentButton(
+                                          vm.hasPendingResult
+                                              ? 'Retry saving'
+                                              : vm.isFinalSet
+                                                  ? 'Finish Exercise'
+                                                  : 'Finish set',
+                                          icon: Icons.check_circle_outline,
+                                          onPressed: (vm.canFinish ||
+                                                      vm.canFinishSet) &&
+                                                  !busy
+                                              ? _finish
+                                              : null),
+                                      const SizedBox(height: 10),
                                     ],
                                     if (needsRecovery &&
                                         !vm.hasPendingResult) ...[
@@ -317,26 +331,37 @@ class _LiveExerciseScreenState extends State<LiveExerciseScreen> {
                                         icon: Icon(vm.isPaused
                                             ? Icons.play_arrow
                                             : Icons.pause),
-                                        label: Text(vm.isPaused
-                                            ? 'Resume workout'
-                                            : 'Pause workout'),
+                                        label: Text(vm.restingBetweenSets
+                                            ? 'Start set ${vm.currentSet}'
+                                            : vm.isPaused
+                                                ? 'Resume workout'
+                                                : 'Pause workout'),
                                       ),
-                                    if (showFinish) ...[
-                                      const SizedBox(height: 12),
-                                      AccentButton(
-                                          vm.hasPendingResult
-                                              ? 'Retry saving'
-                                              : 'Finish Exercise',
-                                          icon: Icons.check_circle_outline,
-                                          onPressed: vm.canFinish && !busy
-                                              ? _finish
-                                              : null),
-                                    ],
                                     const SizedBox(height: 10),
                                     TextButton(
                                         onPressed: busy ? null : _stop,
                                         child: const Text(
                                             'Stop without completing')),
+                                    if (vm.connectedDevice != null) ...[
+                                      Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          Icon(Icons.bluetooth_connected,
+                                              size: 18,
+                                              color: theme.colorScheme.primary),
+                                          const SizedBox(width: 6),
+                                          Flexible(
+                                              child: Text(
+                                                  vm.connectedDevice!
+                                                      .displayName,
+                                                  style:
+                                                      theme.textTheme.bodySmall,
+                                                  textAlign: TextAlign.center)),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 16),
+                                    ],
                                   ],
                                 ),
                               ),

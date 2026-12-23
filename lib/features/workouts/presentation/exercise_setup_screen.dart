@@ -181,7 +181,7 @@ class _ExerciseSetupScreenState extends State<ExerciseSetupScreen> {
                   Text(widget.exercise.name,
                       style: theme.textTheme.headlineSmall),
                   const SizedBox(height: 8),
-                  Text('${widget.exercise.targetReps} rep goal',
+                  Text(widget.exercise.prescription,
                       style: theme.textTheme.bodyLarge?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant)),
                   const SizedBox(height: 24),

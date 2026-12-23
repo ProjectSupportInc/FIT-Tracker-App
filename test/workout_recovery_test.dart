@@ -71,10 +71,21 @@ void main() {
     await vm.startExercise(plan, exercise ?? plan.exercises.first);
   }
 
+  Future<void> precedingSets(ExercisePlan exercise) async {
+    for (var i = 1; i < exercise.sets; i++) {
+      tracker.emitReps(vm.setOffset + exercise.targetReps);
+      expect(vm.canFinish, isFalse);
+      await vm.finishSet();
+      expect(vm.restingBetweenSets, isTrue);
+      await vm.togglePause();
+    }
+  }
+
   Future<void> complete(ExercisePlan exercise, {int extra = 0}) async {
     await start(exercise);
     tracker.completeCalibration();
-    tracker.emitReps(exercise.targetReps + extra);
+    await precedingSets(exercise);
+    tracker.emitReps(vm.setOffset + exercise.targetReps + extra);
     expect(await vm.finishExercise(), isTrue);
   }
 
@@ -95,6 +106,58 @@ void main() {
     await vm.load();
   }
 
+  test('A set break survives an app restart with its template and scores',
+      () async {
+    await start();
+    void scored(TrackerState state, int reps, int detail) =>
+        tracker.emitStatus(TrackerStatus(
+          state: state,
+          bootId: tracker.bootId,
+          sessionId: tracker.sessionId,
+          calibrationReps: state == TrackerState.calibrating ? reps : 3,
+          repetitions: state == TrackerState.calibrating ? 0 : reps,
+          detail: detail,
+        ));
+    scored(TrackerState.calibrating, 1, 0);
+    expect(vm.matches, isEmpty);
+    scored(TrackerState.calibrating, 2, 91);
+    expect(vm.matches, [null, 90]);
+    scored(TrackerState.running, 3, 85);
+    scored(TrackerState.running, 11, 96);
+    expect(await vm.finishExercise(), isFalse);
+    await vm.finishSet();
+    expect(vm.setReps, 0);
+    final saved = await record();
+    expect(saved.setEnds, [11]);
+    await reopen(
+        status: TrackerStatus(
+            state: TrackerState.paused,
+            repetitions: 11,
+            calibrationReps: 3,
+            bootId: saved.bootId,
+            sessionId: saved.sessionId,
+            detail: 96));
+    await vm.reconnectActiveExercise();
+    expect(vm.restingBetweenSets, isTrue);
+    expect(vm.currentSet, 2);
+    expect(vm.matches.take(4), [null, 90, 84, null]);
+    await vm.togglePause();
+    expect(vm.trackerStatus!.state, TrackerState.running);
+    scored(TrackerState.running, 21, 89);
+    await vm.finishSet();
+    await vm.togglePause();
+    expect(vm.currentSet, 3);
+    scored(TrackerState.running, 31, 88);
+    expect(await vm.finishExercise(), isTrue);
+    final history = (await _Repository(directory).fetchHistory()).single;
+    expect(history.setReps, [11, 10, 10]);
+    expect(history.matches[10], 95);
+    expect(history.matches[20], 88);
+    expect(history.matches[30], 87);
+    expect(tracker.startCalls, 0);
+    expect(tracker.resetCalls, 0);
+  });
+
   test('Repeating an exercise preserves both attempts and other completions',
       () async {
     final exercise = plan.exercises.first;
@@ -111,7 +174,7 @@ void main() {
     final fresh = _Repository(directory);
     expect(await fresh.fetchHistory(), hasLength(2));
     expect((await fresh.fetchResults())[original.key]!.repetitions,
-        exercise.targetReps + 2);
+        exercise.sets * exercise.targetReps + 2);
     expect((await fresh.readJournal()).active, isNull);
   });
 
@@ -272,7 +335,8 @@ void main() {
       () async {
     await start();
     tracker.completeCalibration();
-    tracker.emitReps(plan.exercises.first.targetReps + 1);
+    await precedingSets(plan.exercises.first);
+    tracker.emitReps(vm.setOffset + plan.exercises.first.targetReps + 1);
     repository.failCommit = true;
     await expectLater(vm.finishExercise(), throwsStateError);
     final saved = await record();

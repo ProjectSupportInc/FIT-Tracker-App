@@ -66,6 +66,19 @@ void main() {
     expect(status.linkPaused, isTrue);
     expect(status.commandPending, isFalse);
   });
+  test('A score belongs only to the rep in its status snapshot', () {
+    final packet = [...snapshot]..[2] = TrackerEvent.none.index;
+    for (final detail in [0, 1, 78, 101]) {
+      packet[3] = detail;
+      final status = FitnessProtocol.decodeStatus(packet);
+      expect(status.matchPercent, detail == 0 ? null : detail - 1);
+      expect(status.copyWith(repetitions: status.repetitions + 1).matchPercent,
+          isNull);
+    }
+    packet[2] = TrackerEvent.calibrationRep.index;
+    packet[3] = 2;
+    expect(FitnessProtocol.decodeStatus(packet).matchPercent, isNull);
+  });
   test(
       'Telemetry identifies its session and revision as well as cumulative reps',
       () {

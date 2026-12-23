@@ -57,6 +57,11 @@ class TrackerStatus {
   final int revision;
   final bool commandPending;
   final bool linkPaused;
+  // Ordinary snapshots encode the latest shape match as percent + 1.
+  int? get matchPercent =>
+      event == TrackerEvent.none && detail >= 1 && detail <= 101
+          ? detail - 1
+          : null;
   static const calibrationTarget = 3;
 
   TrackerStatus copyWith(
@@ -65,7 +70,11 @@ class TrackerStatus {
         state: state,
         repetitions: repetitions ?? this.repetitions,
         event: event,
-        detail: detail,
+        detail: event == TrackerEvent.none &&
+                repetitions != null &&
+                repetitions != this.repetitions
+            ? 0
+            : detail,
         requestId: requestId,
         calibrationReps: calibrationReps ?? this.calibrationReps,
         bootId: bootId,
